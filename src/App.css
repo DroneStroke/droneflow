@@ -182,3 +182,205 @@
     border-right-color: var(--border);
   }
 }
+
+.pager-window {
+  width: 100%;
+  overflow: hidden;
+}
+
+.pager-track {
+  width: 200%;
+  display: flex;
+  transform: translateX(0);
+  transition: transform 260ms ease;
+  will-change: transform;
+}
+
+.pager-track.show-trainer {
+  transform: translateX(-50%);
+}
+
+.app-screen {
+  width: 50%;
+  box-sizing: border-box;
+  padding: 30px;
+  min-height: 100vh;
+  touch-action: pan-y;
+}
+
+.trainer-screen {
+  overflow-wrap: anywhere;
+}
+
+.top-audio-controls {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.swipe-hint {
+  text-align: center;
+  margin: 30px 0 12px;
+  opacity: 0.6;
+  font-size: 0.85rem;
+}
+
+.instrument-page {
+  max-width: 1100px;
+  margin: 0 auto;
+}
+
+.instrument-controls,
+.instrument-card,
+.notation-card {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 18px;
+  margin-bottom: 16px;
+  background: var(--panel, transparent);
+}
+
+.section-title-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  align-items: flex-start;
+}
+
+.control-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 18px;
+}
+
+.control-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  text-align: left;
+  font-weight: 600;
+}
+
+.control-grid select {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.mode-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.checkbox-label {
+  font-weight: 600;
+}
+
+.selection-summary {
+  opacity: 0.75;
+  font-size: 0.9rem;
+}
+
+.degree-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.degree-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  width: auto;
+  min-width: 70px;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.degree-chip:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
+.degree-dot {
+  width: 10px;
+  height: 10px;
+  border: 2px solid;
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+
+.instrument-card-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  align-items: flex-start;
+  margin-bottom: 8px;
+}
+
+.instrument-card-heading h3,
+.notation-card h3 {
+  margin: 0 0 4px;
+  color: var(--text-h);
+}
+
+.instrument-card-heading p,
+.notation-caption {
+  margin: 0;
+  opacity: 0.75;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.82rem;
+}
+
+.legend-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.staff-stack {
+  margin-top: 12px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+}
+
+@media (max-width: 760px) {
+  .app-screen {
+    padding: 20px 14px;
+  }
+
+  .control-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .instrument-card-heading {
+    flex-direction: column;
+  }
+
+  .legend {
+    justify-content: flex-start;
+  }
+
+  .mode-row {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}

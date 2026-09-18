@@ -1,0 +1,414 @@
+import { useMemo } from "react";
+
+const NOTES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+
+const DEGREE_COLORS = [
+  "#ef4444",
+  "#f59e0b",
+  "#eab308",
+  "#22c55e",
+  "#06b6d4",
+  "#3b82f6",
+  "#8b5cf6",
+];
+
+const SCALE_MODES = [
+  { id: "major", name: "Major (Ionian)", intervals: [0, 2, 4, 5, 7, 9, 11] },
+  { id: "dorian", name: "Dorian", intervals: [0, 2, 3, 5, 7, 9, 10] },
+  { id: "phrygian", name: "Phrygian", intervals: [0, 1, 3, 5, 7, 8, 10] },
+  { id: "lydian", name: "Lydian", intervals: [0, 2, 4, 6, 7, 9, 11] },
+  { id: "mixolydian", name: "Mixolydian", intervals: [0, 2, 4, 5, 7, 9, 10] },
+  { id: "minor", name: "Natural Minor (Aeolian)", intervals: [0, 2, 3, 5, 7, 8, 10] },
+  { id: "locrian", name: "Locrian", intervals: [0, 1, 3, 5, 6, 8, 10] },
+  { id: "harmonic-minor", name: "Harmonic Minor", intervals: [0, 2, 3, 5, 7, 8, 11] },
+  { id: "melodic-minor", name: "Melodic Minor", intervals: [0, 2, 3, 5, 7, 9, 11] },
+  { id: "major-pentatonic", name: "Major Pentatonic", intervals: [0, 2, 4, 7, 9] },
+  { id: "minor-pentatonic", name: "Minor Pentatonic", intervals: [0, 3, 5, 7, 10] },
+  { id: "blues", name: "Blues", intervals: [0, 3, 5, 6, 7, 10] },
+];
+
+const INSTRUMENTS = {
+  guitar: {
+    name: "Guitar",
+    strings: [
+      { name: "E", midi: 40 },
+      { name: "A", midi: 45 },
+      { name: "D", midi: 50 },
+      { name: "G", midi: 55 },
+      { name: "B", midi: 59 },
+      { name: "E", midi: 64 },
+    ],
+    positions: 18,
+    fretted: true,
+  },
+  violin: {
+    name: "Violin",
+    strings: [
+      { name: "G", midi: 55 },
+      { name: "D", midi: 62 },
+      { name: "A", midi: 69 },
+      { name: "E", midi: 76 },
+    ],
+    positions: 24,
+    fretted: false,
+  },
+  mandolin: {
+    name: "Mandolin",
+    strings: [
+      { name: "G", midi: 55 },
+      { name: "D", midi: 62 },
+      { name: "A", midi: 69 },
+      { name: "E", midi: 76 },
+    ],
+    positions: 20,
+    fretted: true,
+  },
+  doublebass: {
+    name: "Double Bass",
+    strings: [
+      { name: "E", midi: 28 },
+      { name: "A", midi: 33 },
+      { name: "D", midi: 38 },
+      { name: "G", midi: 43 },
+    ],
+    positions: 24,
+    fretted: false,
+  },
+};
+
+const DEFAULT_DEGREES = [1, 3, 5, 7];
+
+function pitchClass(midi) {
+  return ((midi % 12) + 12) % 12;
+}
+
+function buildScale(root, mode) {
+  const rootIndex = NOTES.indexOf(root);
+  return mode.intervals.map((interval, index) => ({
+    degree: index + 1,
+    pitchClass: (rootIndex + interval) % 12,
+    note: NOTES[(rootIndex + interval) % 12],
+  }));
+}
+
+function buildMidiMap(instrument, scalePitchClasses) {
+  const locations = [];
+  instrument.strings.forEach((string, stringIndex) => {
+    for (let position = 0; position <= instrument.positions; position += 1) {
+      const midi = string.midi + position;
+      const pc = pitchClass(midi);
+      const scale = scalePitchClasses.get(pc);
+      if (scale) {
+        locations.push({
+          stringIndex,
+          position,
+          midi,
+          pitchClass: pc,
+          ...scale,
+        });
+      }
+    }
+  });
+  return locations;
+}
+
+function frequencyLabel(midi) {
+  const octave = Math.floor(midi / 12) - 1;
+  return `${NOTES[pitchClass(midi)]}${octave}`;
+}
+
+function NoteStaff({ selectedNotes, darkMode, clef }) {
+  const treble = clef === "treble";
+  const width = Math.max(520, 100 + selectedNotes.length * 62);
+  const staffY = treble ? 48 : 136;
+  const notePositions = treble
+    ? { C: 82, D: 77, E: 72, F: 67, G: 62, A: 57, B: 52 }
+    : { C: 150, D: 145, E: 140, F: 135, G: 130, A: 125, B: 120 };
+
+  const order = selectedNotes.map((note) => ({
+    ...note,
+    letter: note.note[0],
+  }));
+
+  return (
+    <svg
+      width="100%"
+      viewBox={`0 0 ${width} 205`}
+      role="img"
+      aria-label={`${treble ? "Treble" : "Bass"} clef notation`}
+      style={{ display: "block", minWidth: width > 700 ? 700 : undefined }}
+    >
+      {[0, 1, 2, 3, 4].map((line) => (
+        <line
+          key={line}
+          x1="70"
+          x2={width - 28}
+          y1={staffY + line * 10}
+          y2={staffY + line * 10}
+          stroke={darkMode ? "#777" : "#555"}
+          strokeWidth="1"
+        />
+      ))}
+      <text
+        x="22"
+        y={staffY + 33}
+        fontSize="48"
+        fontFamily="serif"
+        fill={darkMode ? "#f3f4f6" : "#111827"}
+      >
+        {treble ? "𝄞" : "𝄢"}
+      </text>
+      {order.map((note, index) => {
+        const x = 92 + index * 58;
+        const y = notePositions[note.letter] ?? staffY + 20;
+        const color = DEGREE_COLORS[(note.degree - 1) % DEGREE_COLORS.length];
+        return (
+          <g key={`${note.degree}-${index}`}>
+            <circle cx={x} cy={y} r="7" fill={color} />
+            <text
+              x={x}
+              y={y - 13}
+              textAnchor="middle"
+              fontSize="11"
+              fontWeight="700"
+              fill={darkMode ? "#f3f4f6" : "#111827"}
+            >
+              {note.note}
+            </text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+function Fingerboard({ instrument, locations, darkMode }) {
+  const stringCount = instrument.strings.length;
+  const stringGap = 58;
+  const left = 56;
+  const top = 48;
+  const boardHeight = 38 + (stringCount - 1) * stringGap;
+  const boardWidth = instrument.positions * 52 + 84;
+  const lineColor = darkMode ? "#5b6472" : "#a1a1aa";
+  const textColor = darkMode ? "#f8fafc" : "#111827";
+  const muted = darkMode ? "#a1a1aa" : "#52525b";
+
+  return (
+    <div
+      style={{ overflowX: "auto", WebkitOverflowScrolling: "touch" }}
+      onTouchStart={(event) => event.stopPropagation()}
+      onTouchEnd={(event) => event.stopPropagation()}
+    >
+      <svg
+        viewBox={`0 0 ${boardWidth} ${top + boardHeight + 58}`}
+        width="100%"
+        style={{ minWidth: 820, display: "block" }}
+        role="img"
+        aria-label={`${instrument.name} ${instrument.fretted ? "fretboard" : "fingerboard"}`}
+      >
+        <rect
+          x={left}
+          y={top - 18}
+          width={boardWidth - left - 22}
+          height={boardHeight + 26}
+          rx="10"
+          fill={darkMode ? "#242832" : "#efe9dc"}
+          stroke={lineColor}
+        />
+        {Array.from({ length: instrument.positions + 1 }, (_, position) => {
+          const x = left + position * 52;
+          const strokeWidth = position === 0 ? 4 : instrument.fretted ? 2 : 1;
+          return (
+            <g key={`position-${position}`}>
+              <line x1={x} x2={x} y1={top - 18} y2={top + boardHeight + 8} stroke={lineColor} strokeWidth={strokeWidth} />
+              {position < instrument.positions && position > 0 && (
+                <text x={x + 26} y={top + boardHeight + 28} textAnchor="middle" fontSize="11" fill={muted}>
+                  {position}
+                </text>
+              )}
+            </g>
+          );
+        })}
+        {instrument.strings.map((string, index) => {
+          const y = top + index * stringGap;
+          return (
+            <g key={`${string.name}-${index}`}>
+              <line x1={left} x2={boardWidth - 22} y1={y} y2={y} stroke={darkMode ? "#d4d4d8" : "#71717a"} strokeWidth={index < 2 ? 2.4 : 2} />
+              <text x="20" y={y + 5} fontSize="15" fontWeight="700" fill={textColor}>
+                {string.name}
+              </text>
+            </g>
+          );
+        })}
+        <text x={left} y="20" fontSize="13" fill={muted} fontWeight="700">
+          {instrument.fretted ? "Nut / open string" : "Open string / nut"}
+        </text>
+        {locations.map((location) => {
+          const x = left + location.position * 52 + (location.position === 0 ? 0 : 26);
+          const y = top + location.stringIndex * stringGap;
+          const color = DEGREE_COLORS[(location.degree - 1) % DEGREE_COLORS.length];
+          return (
+            <g key={`${location.stringIndex}-${location.position}`}>
+              <circle cx={x} cy={y} r="18" fill={color} opacity="0.95" />
+              <text x={x} y={y - 1} textAnchor="middle" fontSize="12" fontWeight="800" fill="#fff">
+                {location.note}
+              </text>
+              <text x={x} y={y + 11} textAnchor="middle" fontSize="9" fontWeight="700" fill="#fff">
+                {location.degree}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
+
+export default function InstrumentTrainer({
+  darkMode,
+  instrumentId,
+  setInstrumentId,
+  keyNote,
+  setKeyNote,
+  scaleModeId,
+  setScaleModeId,
+  arpeggioEnabled,
+  setArpeggioEnabled,
+  selectedDegrees,
+  setSelectedDegrees,
+}) {
+  const instrument = INSTRUMENTS[instrumentId];
+  const scaleMode = SCALE_MODES.find((mode) => mode.id === scaleModeId) ?? SCALE_MODES[0];
+
+  const scale = useMemo(
+    () => buildScale(keyNote, scaleMode),
+    [keyNote, scaleMode]
+  );
+
+  const activeScale = useMemo(
+    () => (arpeggioEnabled ? scale.filter((note) => selectedDegrees.includes(note.degree)) : scale),
+    [scale, arpeggioEnabled, selectedDegrees]
+  );
+
+  const scaleMap = useMemo(() => new Map(scale.map((note) => [note.pitchClass, note])), [scale]);
+  const locations = useMemo(
+    () => buildMidiMap(instrument, scaleMap).filter((location) => !arpeggioEnabled || selectedDegrees.includes(location.degree)),
+    [instrument, scaleMap, arpeggioEnabled, selectedDegrees]
+  );
+
+  const toggleDegree = (degree) => {
+    setSelectedDegrees((current) => {
+      if (current.includes(degree)) {
+        if (current.length === 1) return current;
+        return current.filter((item) => item !== degree);
+      }
+      return [...current, degree].sort((a, b) => a - b);
+    });
+  };
+
+  return (
+    <div className="instrument-page">
+      <section className="instrument-controls">
+        <div className="section-title-row">
+          <div>
+            <h2>Instrument Trainer</h2>
+            <p style={{ opacity: 0.75 }}>Swipe right to return to the drone screen.</p>
+          </div>
+        </div>
+
+        <div className="control-grid">
+          <label>
+            Instrument
+            <select value={instrumentId} onChange={(event) => setInstrumentId(event.target.value)}>
+              {Object.entries(INSTRUMENTS).map(([id, value]) => (
+                <option key={id} value={id}>{value.name}</option>
+              ))}
+            </select>
+          </label>
+
+          <label>
+            Key
+            <select value={keyNote} onChange={(event) => setKeyNote(event.target.value)}>
+              {NOTES.map((note) => <option key={note} value={note}>{note}</option>)}
+            </select>
+          </label>
+
+          <label>
+            Scale / mode
+            <select value={scaleModeId} onChange={(event) => setScaleModeId(event.target.value)}>
+              {SCALE_MODES.map((mode) => <option key={mode.id} value={mode.id}>{mode.name}</option>)}
+            </select>
+          </label>
+        </div>
+
+        <div className="mode-row">
+          <label className="checkbox-label">
+            <input
+              type="checkbox"
+              checked={arpeggioEnabled}
+              onChange={(event) => setArpeggioEnabled(event.target.checked)}
+            />
+            Show as arpeggio
+          </label>
+          <span className="selection-summary">
+            {arpeggioEnabled ? `${activeScale.length} selected degrees` : `${scale.length} scale degrees`}
+          </span>
+        </div>
+
+        <div className="degree-picker" aria-label="Scale degree selection">
+          {scale.map((note) => {
+            const selected = !arpeggioEnabled || selectedDegrees.includes(note.degree);
+            const color = DEGREE_COLORS[(note.degree - 1) % DEGREE_COLORS.length];
+            return (
+              <button
+                type="button"
+                key={note.degree}
+                className={`degree-chip ${selected ? "selected" : ""}`}
+                style={selected ? { borderColor: color, background: `${color}22` } : undefined}
+                onClick={() => arpeggioEnabled && toggleDegree(note.degree)}
+                disabled={!arpeggioEnabled}
+                aria-pressed={selected}
+              >
+                <span className="degree-dot" style={{ background: selected ? color : "transparent", borderColor: color }} />
+                <span>{note.degree}</span>
+                <strong>{note.note}</strong>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="instrument-card">
+        <div className="instrument-card-heading">
+          <div>
+            <h3>{instrument.name} {instrument.fretted ? "Fretboard" : "Fingerboard"}</h3>
+            <p>{keyNote} {scaleMode.name}{arpeggioEnabled ? " arpeggio" : " scale"}</p>
+          </div>
+          <div className="legend">
+            {scale.map((note) => {
+              const color = DEGREE_COLORS[(note.degree - 1) % DEGREE_COLORS.length];
+              return (
+                <span key={note.degree} className="legend-item">
+                  <span className="legend-swatch" style={{ background: color }} />
+                  {note.degree}
+                </span>
+              );
+            })}
+          </div>
+        </div>
+        <Fingerboard instrument={instrument} locations={locations} darkMode={darkMode} />
+      </section>
+
+      <section className="notation-card">
+        <h3>Scale / Arpeggio Notation</h3>
+        <p className="notation-caption">
+          Notes are shown in both clefs; colored labels match the scale-degree colors on the fingerboard.
+        </p>
+        <div className="staff-stack">
+          <NoteStaff selectedNotes={activeScale} darkMode={darkMode} clef="treble" />
+          <NoteStaff selectedNotes={activeScale} darkMode={darkMode} clef="bass" />
+        </div>
+      </section>
+    </div>
+  );
+}
