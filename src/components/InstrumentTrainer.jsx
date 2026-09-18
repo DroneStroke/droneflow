@@ -184,68 +184,90 @@ function NoteStaff({ selectedNotes, darkMode, clef }) {
 
 function Fingerboard({ instrument, locations, darkMode }) {
   const stringCount = instrument.strings.length;
-  const stringGap = 58;
-  const left = 56;
-  const top = 48;
-  const boardHeight = 38 + (stringCount - 1) * stringGap;
-  const boardWidth = instrument.positions * 52 + 84;
+  const stringGap = 64;
+  const left = 54;
+  const top = 44;
+  const cellHeight = 48;
+  const boardLeft = left - 24;
+  const boardTop = top - 28;
+  const boardWidth = boardLeft + (stringCount - 1) * stringGap + 52;
+  const boardHeight = boardTop + instrument.positions * cellHeight + 30;
   const lineColor = darkMode ? "#5b6472" : "#a1a1aa";
   const textColor = darkMode ? "#f8fafc" : "#111827";
   const muted = darkMode ? "#a1a1aa" : "#52525b";
 
   return (
-    <div
-      style={{ overflowX: "auto", WebkitOverflowScrolling: "touch" }}
-      onTouchStart={(event) => event.stopPropagation()}
-      onTouchEnd={(event) => event.stopPropagation()}
-    >
+    <div className="fingerboard-vertical-wrap">
       <svg
-        viewBox={`0 0 ${boardWidth} ${top + boardHeight + 58}`}
+        viewBox={`0 0 ${boardWidth} ${boardHeight}`}
         width="100%"
-        style={{ minWidth: 820, display: "block" }}
         role="img"
-        aria-label={`${instrument.name} ${instrument.fretted ? "fretboard" : "fingerboard"}`}
+        aria-label={`${instrument.name} ${instrument.fretted ? "fretboard" : "fingerboard"}, vertical orientation`}
+        style={{ display: "block", maxWidth: "520px", margin: "0 auto" }}
       >
         <rect
-          x={left}
-          y={top - 18}
-          width={boardWidth - left - 22}
-          height={boardHeight + 26}
+          x={boardLeft}
+          y={boardTop}
+          width={boardWidth - boardLeft - 20}
+          height={instrument.positions * cellHeight + 8}
           rx="10"
           fill={darkMode ? "#242832" : "#efe9dc"}
           stroke={lineColor}
         />
+
         {Array.from({ length: instrument.positions + 1 }, (_, position) => {
-          const x = left + position * 52;
+          const y = top - 28 + position * cellHeight;
           const strokeWidth = position === 0 ? 4 : instrument.fretted ? 2 : 1;
           return (
             <g key={`position-${position}`}>
-              <line x1={x} x2={x} y1={top - 18} y2={top + boardHeight + 8} stroke={lineColor} strokeWidth={strokeWidth} />
-              {position < instrument.positions && position > 0 && (
-                <text x={x + 26} y={top + boardHeight + 28} textAnchor="middle" fontSize="11" fill={muted}>
+              <line
+                x1={boardLeft}
+                x2={boardWidth - 20}
+                y1={y}
+                y2={y}
+                stroke={lineColor}
+                strokeWidth={strokeWidth}
+              />
+              {position > 0 && (
+                <text x="22" y={y + 4} textAnchor="middle" fontSize="11" fill={muted}>
                   {position}
                 </text>
               )}
             </g>
           );
         })}
+
         {instrument.strings.map((string, index) => {
-          const y = top + index * stringGap;
+          const x = left + index * stringGap;
           return (
             <g key={`${string.name}-${index}`}>
-              <line x1={left} x2={boardWidth - 22} y1={y} y2={y} stroke={darkMode ? "#d4d4d8" : "#71717a"} strokeWidth={index < 2 ? 2.4 : 2} />
-              <text x="20" y={y + 5} fontSize="15" fontWeight="700" fill={textColor}>
+              <line
+                x1={x}
+                x2={x}
+                y1={top - 28}
+                y2={top - 28 + instrument.positions * cellHeight + 8}
+                stroke={darkMode ? "#d4d4d8" : "#71717a"}
+                strokeWidth={index < 2 ? 2.4 : 2}
+              />
+              <text x={x} y="20" textAnchor="middle" fontSize="15" fontWeight="700" fill={textColor}>
                 {string.name}
+              </text>
+              <text x={x} y="38" textAnchor="middle" fontSize="9" fill={muted}>
+                {index === 0 ? "lowest" : index === stringCount - 1 ? "highest" : ""}
               </text>
             </g>
           );
         })}
-        <text x={left} y="20" fontSize="13" fill={muted} fontWeight="700">
+
+        <text x={boardLeft} y="8" fontSize="11" fill={muted} fontWeight="700">
           {instrument.fretted ? "Nut / open string" : "Open string / nut"}
         </text>
+
         {locations.map((location) => {
-          const x = left + location.position * 52 + (location.position === 0 ? 0 : 26);
-          const y = top + location.stringIndex * stringGap;
+          const x = left + location.stringIndex * stringGap;
+          const y = location.position === 0
+            ? top - 16
+            : top - 28 + (location.position - 0.5) * cellHeight;
           const color = DEGREE_COLORS[(location.degree - 1) % DEGREE_COLORS.length];
           return (
             <g key={`${location.stringIndex}-${location.position}`}>
@@ -312,7 +334,6 @@ export default function InstrumentTrainer({
         <div className="section-title-row">
           <div>
             <h2>Instrument Trainer</h2>
-            <p style={{ opacity: 0.75 }}>Swipe right to return to the drone screen.</p>
           </div>
         </div>
 

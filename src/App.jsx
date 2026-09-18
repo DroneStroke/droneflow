@@ -346,7 +346,6 @@ export default function App() {
               </label>
             </div>
 
-            <div className="swipe-hint">Swipe left for Instrument Trainer</div>
           </main>
 
           <main className="app-screen trainer-screen" style={{ background: theme.background, color: theme.text, "--text-h": theme.text, "--border": theme.border, "--panel": theme.panel }}>
@@ -363,7 +362,6 @@ export default function App() {
               selectedDegrees={trainerDegrees}
               setSelectedDegrees={setTrainerDegrees}
             />
-            <div className="swipe-hint">Swipe right for Dronestreak</div>
           </main>
         </div>
       </div>
