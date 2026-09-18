@@ -4,11 +4,31 @@ export class MetronomeEngine {
   constructor() {
     this.interval = null;
     this.muted = false;
+    this.bpm = 80;
+    this.beatsPerMeasure = 4;
+    this.volume = 15;
+    this.beat = 0;
+    this.synth = null;
+    this.output = null;
+    this.running = false;
+    this.visibilityPaused = false;
 
-    // Optional callback fired on every beat
-    // Example:
-    // metroRef.current.onBeat = (beat) => {}
     this.onBeat = null;
+  }
+
+  ensureAudio() {
+    if (this.synth) return;
+
+    this.output = new Tone.Gain(this.volume / 100).toDestination();
+    this.synth = new Tone.Synth({
+      oscillator: { type: "sine" },
+      envelope: {
+        attack: 0.001,
+        decay: 0.05,
+        sustain: 0,
+        release: 0.01,
+      },
+    }).connect(this.output);
   }
 
   mute() {
@@ -19,98 +39,93 @@ export class MetronomeEngine {
     this.muted = false;
   }
 
-  start(
-    bpm,
-    beatsPerMeasure,
-    volume = 15
-  ) {
+  start(bpm, beatsPerMeasure, volume = 15) {
     this.stop();
 
-    let beat = 0;
+    this.bpm = bpm;
+    this.beatsPerMeasure = beatsPerMeasure;
+    this.volume = volume;
+    this.beat = 0;
+    this.running = true;
+    this.visibilityPaused = false;
 
-    const intervalMs =
-      60000 / bpm;
+    this.ensureAudio();
+    this.output.gain.rampTo(volume / 100, 0.01);
+    this.scheduleInterval();
+  }
 
-    this.interval =
-      setInterval(() => {
+  scheduleInterval() {
+    if (!this.running || this.visibilityPaused) return;
 
-        // Fire visual callback
-        if (this.onBeat) {
-          this.onBeat(beat);
-        }
+    const intervalMs = 60000 / this.bpm;
 
-        // Continue counting even while muted
-        if (this.muted) {
+    this.interval = setInterval(() => {
+      if (!this.running || this.visibilityPaused) return;
 
-          beat++;
+      if (this.onBeat) {
+        this.onBeat(this.beat);
+      }
 
-          if (
-            beat >= beatsPerMeasure
-          ) {
-            beat = 0;
-          }
-
-          return;
-        }
-
+      if (!this.muted && this.synth) {
         const clickFrequency =
-          beatsPerMeasure === 1
+          this.beatsPerMeasure === 1
             ? 1200
-            : beat === 0
+            : this.beat === 0
               ? 1600
               : 1000;
 
-        const osc =
-          new Tone.Oscillator({
-            frequency:
-              clickFrequency,
-            type: "sine",
-          });
+        this.synth.triggerAttackRelease(clickFrequency, 0.05);
+      }
 
-        const gain =
-          new Tone.Gain(
-            volume / 100
-          );
+      this.beat =
+        (this.beat + 1) % this.beatsPerMeasure;
+    }, intervalMs);
+  }
 
-        osc.connect(gain);
-        gain.toDestination();
+  updateVolume(volume) {
+    this.volume = volume;
 
-        osc.start();
+    if (this.output) {
+      this.output.gain.rampTo(volume / 100, 0.01);
+    }
+  }
 
-        gain.gain.setValueAtTime(
-          volume / 100,
-          Tone.now()
-        );
+  pauseForVisibility() {
+    if (!this.running || this.visibilityPaused) return;
 
-        gain.gain.exponentialRampToValueAtTime(
-          0.0001,
-          Tone.now() + 0.05
-        );
+    this.visibilityPaused = true;
+    this.clearInterval();
+  }
 
-        osc.stop("+0.05");
+  resumeFromVisibility() {
+    if (!this.running || !this.visibilityPaused) return;
 
-        beat++;
+    this.visibilityPaused = false;
+    this.ensureAudio();
+    this.scheduleInterval();
+  }
 
-        if (
-          beat >= beatsPerMeasure
-        ) {
-          beat = 0;
-        }
-
-      }, intervalMs);
+  clearInterval() {
+    if (this.interval !== null) {
+      clearInterval(this.interval);
+      this.interval = null;
+    }
   }
 
   stop() {
-
-    if (this.interval) {
-
-      clearInterval(
-        this.interval
-      );
-
-      this.interval = null;
-    }
-
+    this.clearInterval();
+    this.running = false;
+    this.visibilityPaused = false;
     this.muted = false;
+  }
+
+  dispose() {
+    this.stop();
+
+    this.synth?.dispose();
+    this.output?.dispose();
+
+    this.synth = null;
+    this.output = null;
   }
 }

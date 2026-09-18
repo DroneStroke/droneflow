@@ -12,6 +12,9 @@ export class DroneEngine {
 
     this.dropoutTimer = null;
     this.restoreTimer = null;
+    this.attentionGeneration = 0;
+    this.startGeneration = 0;
+    this.visibilityPaused = false;
 
     this.onDropoutStateChange = null;
   }
@@ -24,62 +27,50 @@ export class DroneEngine {
     secondaryOctave,
     harmonicLevels
   ) {
+    const generation = ++this.startGeneration;
+
     await Tone.start();
 
-    this.stop();
+    if (generation !== this.startGeneration) return;
 
-    this.createVoice(
-      primaryNote,
-      primaryOctave,
-      harmonicLevels
-    );
+    this.stop({ invalidateStart: false });
+
+    this.createVoice(primaryNote, primaryOctave, harmonicLevels);
 
     if (secondaryEnabled) {
-      this.createVoice(
-        secondaryNote,
-        secondaryOctave,
-        harmonicLevels
-      );
+      this.createVoice(secondaryNote, secondaryOctave, harmonicLevels);
     }
 
-    if (this.attentionEnabled) {
+    if (this.attentionEnabled && !this.visibilityPaused) {
       this.startAttentionTraining();
     }
   }
 
   createVoice(note, octave, harmonicLevels) {
-    const baseFrequency =
-      getFrequency(note, octave);
+    const baseFrequency = getFrequency(note, octave);
 
-    harmonicLevels.forEach(
-      (level, index) => {
-        const harmonic = index + 1;
+    harmonicLevels.forEach((level, index) => {
+      const harmonic = index + 1;
+      const osc = new Tone.Oscillator({
+        frequency: baseFrequency * harmonic,
+        type: "sine",
+      });
 
-        const osc = new Tone.Oscillator({
-          frequency:
-            baseFrequency * harmonic,
-          type: "sine",
-        });
+      const gain = new Tone.Gain(level / 100);
 
-        const gain =
-          new Tone.Gain(level / 100);
+      osc.connect(gain);
+      gain.toDestination();
+      osc.start();
 
-        osc.connect(gain);
-        gain.toDestination();
-
-        osc.start();
-
-        this.voices.push({
-          note,
-          octave,
-          harmonic,
-          osc,
-          gain,
-          targetLevel:
-            level / 100,
-        });
-      }
-    );
+      this.voices.push({
+        note,
+        octave,
+        harmonic,
+        osc,
+        gain,
+        targetLevel: level / 100,
+      });
+    });
   }
 
   updateAttentionSettings({
@@ -88,22 +79,12 @@ export class DroneEngine {
     maxSilence,
     fadeSpeed,
   }) {
-    this.attentionEnabled =
-      enabled;
+    this.attentionEnabled = enabled;
+    this.dropoutsPerMinute = rate;
+    this.maxSilence = maxSilence;
+    this.fadeSpeed = fadeSpeed;
 
-    this.dropoutsPerMinute =
-      rate;
-
-    this.maxSilence =
-      maxSilence;
-
-    this.fadeSpeed =
-      fadeSpeed;
-
-    if (
-      enabled &&
-      this.voices.length > 0
-    ) {
+    if (enabled && this.voices.length > 0 && !this.visibilityPaused) {
       this.restartAttentionTraining();
     } else {
       this.stopAttentionTraining();
@@ -112,111 +93,114 @@ export class DroneEngine {
 
   restartAttentionTraining() {
     this.stopAttentionTraining();
-    this.startAttentionTraining();
+
+    if (!this.visibilityPaused && this.voices.length > 0) {
+      this.startAttentionTraining();
+    }
   }
 
   startAttentionTraining() {
+    this.stopAttentionTraining();
+
+    const generation = ++this.attentionGeneration;
+
     const scheduleNext = () => {
-      const meanInterval =
-        (60 /
-          this.dropoutsPerMinute) *
-        1000;
+      if (
+        generation !== this.attentionGeneration ||
+        !this.attentionEnabled ||
+        this.visibilityPaused ||
+        this.voices.length === 0
+      ) {
+        return;
+      }
 
-      const nextDropout =
-        meanInterval *
-        (0.5 + Math.random());
+      const safeRate = Math.max(0.01, this.dropoutsPerMinute);
+      const meanInterval = (60 / safeRate) * 1000;
+      const nextDropout = meanInterval * (0.5 + Math.random());
 
-      this.dropoutTimer =
-        setTimeout(() => {
-          this.mute();
+      this.dropoutTimer = setTimeout(() => {
+        if (
+          generation !== this.attentionGeneration ||
+          this.visibilityPaused ||
+          !this.attentionEnabled ||
+          this.voices.length === 0
+        ) {
+          return;
+        }
 
-          if (
-            this.onDropoutStateChange
-          ) {
-            this.onDropoutStateChange(
-              true
-            );
+        this.mute();
+        this.onDropoutStateChange?.(true);
+
+        const silence =
+          500 + Math.random() * Math.max(0, this.maxSilence) * 1000;
+
+        this.restoreTimer = setTimeout(() => {
+          if (generation !== this.attentionGeneration || this.visibilityPaused) {
+            return;
           }
 
-          const silence =
-            500 +
-            Math.random() *
-              this.maxSilence *
-              1000;
+          this.restore();
+          this.onDropoutStateChange?.(false);
 
-          this.restoreTimer =
-            setTimeout(() => {
-              this.restore();
-
-              if (
-                this.onDropoutStateChange
-              ) {
-                this.onDropoutStateChange(
-                  false
-                );
-              }
-
-              if (
-                this.attentionEnabled
-              ) {
-                scheduleNext();
-              }
-            }, silence);
-        }, nextDropout);
+          if (this.attentionEnabled) {
+            scheduleNext();
+          }
+        }, silence);
+      }, nextDropout);
     };
 
     scheduleNext();
   }
 
   stopAttentionTraining() {
-    clearTimeout(
-      this.dropoutTimer
-    );
+    ++this.attentionGeneration;
 
-    clearTimeout(
-      this.restoreTimer
-    );
+    if (this.dropoutTimer !== null) {
+      clearTimeout(this.dropoutTimer);
+      this.dropoutTimer = null;
+    }
+
+    if (this.restoreTimer !== null) {
+      clearTimeout(this.restoreTimer);
+      this.restoreTimer = null;
+    }
+  }
+
+  pauseForVisibility() {
+    if (this.visibilityPaused) return;
+
+    this.visibilityPaused = true;
+    this.stopAttentionTraining();
+  }
+
+  resumeFromVisibility() {
+    if (!this.visibilityPaused) return;
+
+    this.visibilityPaused = false;
+
+    if (this.attentionEnabled && this.voices.length > 0) {
+      this.startAttentionTraining();
+    }
   }
 
   mute() {
-    this.voices.forEach(
-      (voice) => {
-        voice.gain.gain.rampTo(
-          0,
-          this.fadeSpeed
-        );
-      }
-    );
+    this.voices.forEach((voice) => {
+      voice.gain.gain.rampTo(0, this.fadeSpeed);
+    });
   }
 
   restore() {
-    this.voices.forEach(
-      (voice) => {
-        voice.gain.gain.rampTo(
-          voice.targetLevel,
-          this.fadeSpeed
-        );
-      }
-    );
+    this.voices.forEach((voice) => {
+      voice.gain.gain.rampTo(voice.targetLevel, this.fadeSpeed);
+    });
   }
 
-  updateHarmonic(
-    harmonic,
-    value
-  ) {
+  updateHarmonic(harmonic, value) {
     this.voices
-      .filter(
-        (v) =>
-          v.harmonic === harmonic
-      )
+      .filter((v) => v.harmonic === harmonic)
       .forEach((v) => {
-        v.targetLevel =
-          value / 100;
-
-        v.gain.gain.rampTo(
-          v.targetLevel,
-          0.05
-        );
+        v.targetLevel = value / 100;
+        v.gain.gain.rampTo(v.targetLevel, 0.05);
       });
   }
 
@@ -229,68 +213,47 @@ export class DroneEngine {
   ) {
     let voiceIndex = 0;
 
-    const applyVoice = (
-      note,
-      octave
-    ) => {
-      const base =
-        getFrequency(
-          note,
-          octave
-        );
+    const applyVoice = (note, octave) => {
+      const base = getFrequency(note, octave);
 
-      for (
-        let h = 1;
-        h <= 5;
-        h++
-      ) {
-        const voice =
-          this.voices[
-            voiceIndex
-          ];
+      for (let h = 1; h <= 5; h++) {
+        const voice = this.voices[voiceIndex];
 
-        if (!voice)
-          return;
+        if (!voice) return;
 
         voice.note = note;
-        voice.octave =
-          octave;
-
-        voice.osc.frequency.rampTo(
-          base * h,
-          0.2
-        );
-
+        voice.octave = octave;
+        voice.osc.frequency.rampTo(base * h, 0.2);
         voiceIndex++;
       }
     };
 
-    applyVoice(
-      primaryNote,
-      primaryOctave
-    );
+    applyVoice(primaryNote, primaryOctave);
 
-    if (
-      secondaryEnabled
-    ) {
-      applyVoice(
-        secondaryNote,
-        secondaryOctave
-      );
+    if (secondaryEnabled) {
+      applyVoice(secondaryNote, secondaryOctave);
     }
   }
 
-  stop() {
-    this.stopAttentionTraining();
+  stop({ invalidateStart = true } = {}) {
+    if (invalidateStart) {
+      ++this.startGeneration;
+    }
 
-    this.voices.forEach(
-      (voice) => {
-        voice.osc.stop();
-        voice.osc.dispose();
-        voice.gain.dispose();
-      }
-    );
+    this.stopAttentionTraining();
+    this.visibilityPaused = false;
+
+    this.voices.forEach((voice) => {
+      voice.osc.stop();
+      voice.osc.dispose();
+      voice.gain.dispose();
+    });
 
     this.voices = [];
+  }
+
+  dispose() {
+    this.stop();
+    this.onDropoutStateChange = null;
   }
 }

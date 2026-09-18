@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import * as Tone from "tone";
 
 import { DroneEngine } from "./audio/DroneEngine";
 import { MetronomeEngine } from "./audio/MetronomeEngine";
@@ -11,6 +12,58 @@ import StatusIndicator from "./components/StatusIndicator";
 
 import { NOTES } from "./data/notes";
 
+
+const DEFAULT_SETTINGS = {
+  darkMode: true,
+  primaryNote: "G",
+  primaryOctave: 3,
+  secondaryEnabled: false,
+  secondaryNote: "D",
+  secondaryOctave: 3,
+  harmonics: [100, 40, 20, 10, 5],
+  attentionEnabled: true,
+  dropoutRate: 6,
+  maxSilence: 10,
+  fadeSpeed: 0.5,
+  metronomeEnabled: true,
+  metronomeDuringDropout: true,
+  metronomeVolume: 15,
+  bpm: 80,
+  beatsPerMeasure: 4,
+};
+
+// Module-level settings survive App unmount/remount during in-app navigation,
+// but reset naturally when the page is fully refreshed and the module is reloaded.
+let currentSettings = {
+  ...DEFAULT_SETTINGS,
+  harmonics: [...DEFAULT_SETTINGS.harmonics],
+};
+
+function useAppSetting(key) {
+  const [value, setValue] = useState(() =>
+    Array.isArray(currentSettings[key])
+      ? [...currentSettings[key]]
+      : currentSettings[key]
+  );
+
+  const updateValue = (nextValue) => {
+    setValue((previousValue) => {
+      const resolvedValue =
+        typeof nextValue === "function"
+          ? nextValue(previousValue)
+          : nextValue;
+
+      currentSettings[key] = Array.isArray(resolvedValue)
+        ? [...resolvedValue]
+        : resolvedValue;
+
+      return resolvedValue;
+    });
+  };
+
+  return [value, updateValue];
+}
+
 export default function App() {
   const droneRef = useRef(new DroneEngine());
   const metroRef = useRef(new MetronomeEngine());
@@ -21,73 +74,67 @@ export default function App() {
     useState(false);
 
   const [darkMode, setDarkMode] =
-    useState(true);
+    useAppSetting("darkMode");
 
 
   // Primary drone
 
   const [primaryNote, setPrimaryNote] =
-    useState("G");
+    useAppSetting("primaryNote");
 
   const [primaryOctave, setPrimaryOctave] =
-    useState(3);
+    useAppSetting("primaryOctave");
 
   // Secondary drone
 
   const [secondaryEnabled, setSecondaryEnabled] =
-    useState(false);
+    useAppSetting("secondaryEnabled");
 
   const [secondaryNote, setSecondaryNote] =
-    useState("D");
+    useAppSetting("secondaryNote");
 
   const [secondaryOctave, setSecondaryOctave] =
-    useState(3);
+    useAppSetting("secondaryOctave");
 
   // Harmonics
 
   const [harmonics, setHarmonics] =
-    useState([
-      100,
-      40,
-      20,
-      10,
-      5,
-    ]);
+    useAppSetting("harmonics");
 
   // Attention training
 
   const [attentionEnabled, setAttentionEnabled] =
-    useState(true);
+    useAppSetting("attentionEnabled");
 
   const [dropoutRate, setDropoutRate] =
-    useState(6);
+    useAppSetting("dropoutRate");
 
   const [maxSilence, setMaxSilence] =
-    useState(10);
+    useAppSetting("maxSilence");
 
   const [fadeSpeed, setFadeSpeed] =
-    useState(0.5);
+    useAppSetting("fadeSpeed");
 
   // Metronome
 
   const [metronomeEnabled, setMetronomeEnabled] =
-    useState(true);
+    useAppSetting("metronomeEnabled");
 
   const [
     metronomeDuringDropout,
     setMetronomeDuringDropout
-  ] = useState(true);
+  ] = useAppSetting("metronomeDuringDropout");
 
 const [
   metronomeVolume,
   setMetronomeVolume
-] = useState(15);
+] = useAppSetting("metronomeVolume");
 
   const [bpm, setBpm] =
-    useState(80);
+    useAppSetting("bpm");
 
   const [beatsPerMeasure, setBeatsPerMeasure] =
-    useState(4);
+    useAppSetting("beatsPerMeasure");
 
 const [pulse, setPulse] =
   useState(false);
@@ -96,25 +143,67 @@ const [downbeat, setDownbeat] =
   useState(false);
 
 useEffect(() => {
+  let pulseTimer = null;
 
-  metroRef.current.onBeat =
-    (beat) => {
+  metroRef.current.onBeat = (beat) => {
+    setDownbeat(beat === 0 && beatsPerMeasure !== 1);
+    setPulse(true);
 
-      setDownbeat(
-        beat === 0 &&
-        beatsPerMeasure !== 1
-      );
+    if (pulseTimer !== null) {
+      clearTimeout(pulseTimer);
+    }
 
-      setPulse(true);
+    pulseTimer = setTimeout(() => {
+      setPulse(false);
+      setDownbeat(false);
+      pulseTimer = null;
+    }, 80);
+  };
 
-      setTimeout(() => {
-        setPulse(false);
-        setDownbeat(false);
-      }, 80);
-
-    };
-
+  return () => {
+    if (pulseTimer !== null) {
+      clearTimeout(pulseTimer);
+    }
+  };
 }, [beatsPerMeasure]);
+
+// Keep Web Audio and timers in sync with browser/app lifecycle.
+useEffect(() => {
+  const handleVisibilityChange = async () => {
+    if (document.hidden) {
+      droneRef.current.pauseForVisibility();
+      metroRef.current.pauseForVisibility();
+      return;
+    }
+
+    try {
+      if (Tone.context.state !== "running") {
+        await Tone.context.resume();
+      }
+    } catch {
+      // The next user interaction can resume the context if the browser requires it.
+    }
+
+    if (!running) return;
+
+    droneRef.current.resumeFromVisibility();
+    metroRef.current.resumeFromVisibility();
+  };
+
+  document.addEventListener("visibilitychange", handleVisibilityChange);
+
+  return () => {
+    document.removeEventListener("visibilitychange", handleVisibilityChange);
+  };
+}, [running]);
+
+// Dispose audio resources when the app component is unloaded.
+useEffect(() => {
+  return () => {
+    droneRef.current.dispose();
+    metroRef.current.dispose();
+  };
+}, []);
 
 
   // -----------------------------
@@ -345,8 +434,39 @@ const averageIntervalSeconds =
           textAlign: "center",
         }}
       >
-        DroneFlow
+        Dronestreak
       </h1>
+
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "center",
+          gap: 10,
+          marginBottom: 20,
+        }}
+      >
+        <button
+          onClick={startAudio}
+          disabled={running}
+          style={{
+            padding:
+              "10px 20px",
+          }}
+        >
+          Start
+        </button>
+
+        <button
+          onClick={stopAudio}
+          disabled={!running}
+          style={{
+            padding:
+              "10px 20px",
+          }}
+        >
+          Stop
+        </button>
+      </div>
 
 <div
   style={{
@@ -594,35 +714,6 @@ const averageIntervalSeconds =
 
       <hr />
 
-      <div
-        style={{
-          display: "flex",
-          gap: 10,
-          marginTop: 20,
-        }}
-      >
-        <button
-          onClick={startAudio}
-          disabled={running}
-          style={{
-            padding:
-              "10px 20px",
-          }}
-        >
-          Start
-        </button>
-
-        <button
-          onClick={stopAudio}
-          disabled={!running}
-          style={{
-            padding:
-              "10px 20px",
-          }}
-        >
-          Stop
-        </button>
-      </div>
     </div>
   );
 }
