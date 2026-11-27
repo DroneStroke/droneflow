@@ -183,30 +183,7 @@
   }
 }
 
-.pager-window {
-  width: 100%;
-  overflow: hidden;
-}
-
-.pager-track {
-  width: 200%;
-  display: flex;
-  transform: translateX(0);
-  transition: transform 260ms ease;
-  will-change: transform;
-}
-
-.pager-track.show-trainer {
-  transform: translateX(-50%);
-}
-
-.app-screen {
-  width: 50%;
-  box-sizing: border-box;
-  padding: 30px;
-  min-height: 100vh;
-  touch-action: pan-y;
-}
+.app-screen { width: 100%; min-width: 0; box-sizing: border-box; padding: 24px; }
 
 .trainer-screen {
   overflow-wrap: anywhere;
@@ -363,9 +340,7 @@
 }
 
 @media (max-width: 760px) {
-  .app-screen {
-    padding: 20px 14px;
-  }
+  .app-screen { width: 100%; min-width: 0; box-sizing: border-box; padding: 24px; }
 
   .control-grid {
     grid-template-columns: 1fr;
@@ -382,5 +357,93 @@
   .mode-row {
     align-items: flex-start;
     flex-direction: column;
+  }
+}
+
+
+
+
+/* Dronestreak full-width trainer layout */
+.dronestreak-layout,
+.dronestreak-content {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+
+.trainer-screen {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  overflow: visible;
+}
+
+.multi-trainer {
+  width: 100%;
+  min-width: 0;
+}
+
+.multi-trainer-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.multi-trainer-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+  width: 100%;
+}
+
+.multi-trainer-guide {
+  min-width: 0;
+  width: 100%;
+}
+
+.multi-trainer-guide .instrument-page,
+.multi-trainer-guide .instrument-card,
+.multi-trainer-guide .notation-card {
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.multi-trainer-guide .fingerboard-vertical-wrap svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+}
+
+.multi-trainer-guide .control-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+}
+
+.multi-trainer-guide .staff-stack {
+  overflow-x: auto;
+}
+
+.add-guide,
+.remove-guide {
+  padding: 8px 12px;
+  border: 1px solid var(--border, #777);
+  border-radius: 8px;
+  background: var(--panel, transparent);
+  color: inherit;
+  cursor: pointer;
+}
+
+@media (max-width: 480px) {
+  .app-screen {
+    padding: 12px;
+  }
+
+  .multi-trainer-grid {
+    gap: 8px;
   }
 }

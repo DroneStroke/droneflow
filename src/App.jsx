@@ -248,8 +248,8 @@ export default function App() {
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
-      <div className="pager-window">
-        <div className={`pager-track ${screen === 1 ? "show-trainer" : ""}`}>
+      <div className="dronestreak-layout">
+        <div className="dronestreak-content">
           <main className="app-screen" style={{ background: theme.background, color: theme.text, "--text-h": theme.text, "--border": theme.border, "--panel": theme.panel }}>
             <h1 style={{ textAlign: "center" }}>Dronestreak</h1>
 

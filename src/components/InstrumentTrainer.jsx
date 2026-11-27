@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
 const NOTES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 
@@ -286,8 +286,10 @@ function Fingerboard({ instrument, locations, darkMode }) {
   );
 }
 
-export default function InstrumentTrainer({
+function SingleGuide({
   darkMode,
+  guideTitle = "Instrument Trainer",
+  onRemove,
   instrumentId,
   setInstrumentId,
   keyNote,
@@ -333,7 +335,7 @@ export default function InstrumentTrainer({
       <section className="instrument-controls">
         <div className="section-title-row">
           <div>
-            <h2>Instrument Trainer</h2>
+            <h2>{guideTitle}</h2>{onRemove && <button type="button" onClick={onRemove} className="remove-guide">Remove guide</button>}
           </div>
         </div>
 
@@ -430,6 +432,97 @@ export default function InstrumentTrainer({
           <NoteStaff selectedNotes={activeScale} darkMode={darkMode} clef="bass" />
         </div>
       </section>
+    </div>
+  );
+}
+
+
+let savedExtraGuides = [];
+let nextGuideId = 2;
+
+export default function InstrumentTrainer(props) {
+  const [extraGuides, setExtraGuides] = useState(() => savedExtraGuides);
+
+  const changeGuides = (updater) => {
+    setExtraGuides(current => {
+      const next = updater(current);
+      savedExtraGuides = next;
+      return next;
+    });
+  };
+
+  const addGuide = () => {
+    changeGuides(current => [
+      ...current,
+      {
+        id: nextGuideId++,
+        instrumentId: props.instrumentId,
+        keyNote: props.keyNote,
+        scaleModeId: props.scaleModeId,
+        arpeggioEnabled: props.arpeggioEnabled,
+        selectedDegrees: [...props.selectedDegrees],
+      },
+    ]);
+  };
+
+  const updateGuide = (id, field, value) => {
+    changeGuides(current =>
+      current.map(guide =>
+        guide.id === id
+          ? {
+              ...guide,
+              [field]: typeof value === "function"
+                ? value(guide[field])
+                : value,
+            }
+          : guide
+      )
+    );
+  };
+
+  const removeGuide = (id) => {
+    changeGuides(current => current.filter(guide => guide.id !== id));
+  };
+
+  return (
+    <div className="multi-trainer">
+      <div className="multi-trainer-heading">
+        <h2>Instrument Trainer</h2>
+        <button type="button" onClick={addGuide} className="add-guide">
+          + Add fingerboard guide
+        </button>
+      </div>
+
+      <p className="multi-trainer-hint">
+        Compare scales and arpeggios side by side.
+        Each guide has independent settings.
+      </p>
+
+      <div className="multi-trainer-grid">
+        <div className="multi-trainer-guide">
+          <SingleGuide {...props} guideTitle="Guide 1" />
+        </div>
+
+        {extraGuides.map((guide, index) => (
+          <div className="multi-trainer-guide" key={guide.id}>
+            <SingleGuide
+              darkMode={props.darkMode}
+              guideTitle={`Guide ${index + 2}`}
+              onRemove={() => removeGuide(guide.id)}
+              instrumentId={guide.instrumentId}
+              setInstrumentId={value => updateGuide(guide.id, "instrumentId", value)}
+              keyNote={guide.keyNote}
+              setKeyNote={value => updateGuide(guide.id, "keyNote", value)}
+              scaleModeId={guide.scaleModeId}
+              setScaleModeId={value => updateGuide(guide.id, "scaleModeId", value)}
+              arpeggioEnabled={guide.arpeggioEnabled}
+              setArpeggioEnabled={value => updateGuide(guide.id, "arpeggioEnabled", value)}
+              selectedDegrees={guide.selectedDegrees}
+              setSelectedDegrees={value => updateGuide(guide.id, "selectedDegrees", value)}
+            />
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
