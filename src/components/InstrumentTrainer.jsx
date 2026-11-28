@@ -1,3 +1,11 @@
+import {
+  AccidentalSelector,
+  OverlayControls,
+  CircleOfFifths,
+  getOverlayNotes,
+  noteName,
+  pc
+} from "./MusicTheoryTools";
 import { useMemo, useState } from "react";
 
 const NOTES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
@@ -182,7 +190,7 @@ function NoteStaff({ selectedNotes, darkMode, clef }) {
   );
 }
 
-function Fingerboard({ instrument, locations, darkMode }) {
+function Fingerboard({ instrument, locations, overlayLocations = [], darkMode }) {
   const stringCount = instrument.strings.length;
   const stringGap = 64;
   const left = 54;
@@ -281,7 +289,57 @@ function Fingerboard({ instrument, locations, darkMode }) {
             </g>
           );
         })}
-      </svg>
+      
+        {overlayLocations.map((location, index) => {
+          const baseX = left + location.stringIndex * stringGap;
+          const baseY = location.position === 0
+            ? top - 16
+            : top - 28 + (location.position - 0.5) * cellHeight;
+
+          const matchingPrimary = locations.some(
+            primary =>
+              primary.stringIndex === location.stringIndex &&
+              primary.position === location.position
+          );
+
+          const xOffset = location.stringIndex === stringCount - 1 ? -15 : 15;
+          const x = baseX + (matchingPrimary ? xOffset : 0);
+          const y = baseY + (matchingPrimary ? 12 : 0);
+
+          const color = DEGREE_COLORS[
+            (location.degree - 1) % DEGREE_COLORS.length
+          ];
+
+          return (
+            <g
+              key={`overlay-${location.overlayId}-${location.stringIndex}-${location.position}-${index}`}
+            >
+              <circle
+                cx={x}
+                cy={y}
+                r={matchingPrimary ? 12 : 14}
+                fill={color}
+                fillOpacity="0.22"
+                stroke={color}
+                strokeWidth="2"
+                strokeOpacity="0.8"
+              />
+              <text
+                x={x}
+                y={y + 3}
+                textAnchor="middle"
+                fontSize="9"
+                fontWeight="700"
+                fill={textColor}
+              >
+                {location.degree}
+              </text>
+              <title>
+                {`Overlay: ${location.note}, degree ${location.degree}`}
+              </title>
+            </g>
+          );
+        })}</svg>
     </div>
   );
 }
@@ -301,6 +359,9 @@ function SingleGuide({
   selectedDegrees,
   setSelectedDegrees,
 }) {
+  const [accidentalPreference, setAccidentalPreference] = useState("flats");
+  const [overlays, setOverlays] = useState([]);
+
   const instrument = INSTRUMENTS[instrumentId];
   const scaleMode = SCALE_MODES.find((mode) => mode.id === scaleModeId) ?? SCALE_MODES[0];
 
@@ -309,17 +370,43 @@ function SingleGuide({
     [keyNote, scaleMode]
   );
 
+
+  const displayScale = useMemo(
+    () => scale.map(note => ({
+      ...note,
+      note: noteName(note.pitchClass, accidentalPreference)
+    })),
+    [scale, accidentalPreference]
+  );
   const activeScale = useMemo(
-    () => (arpeggioEnabled ? scale.filter((note) => selectedDegrees.includes(note.degree)) : scale),
-    [scale, arpeggioEnabled, selectedDegrees]
+    () => (arpeggioEnabled ? displayScale.filter((note) => selectedDegrees.includes(note.degree)) : displayScale),
+    [displayScale, arpeggioEnabled, selectedDegrees]
   );
 
-  const scaleMap = useMemo(() => new Map(scale.map((note) => [note.pitchClass, note])), [scale]);
+  const scaleMap = useMemo(() => new Map(displayScale.map((note) => [note.pitchClass, note])), [displayScale]);
   const locations = useMemo(
     () => buildMidiMap(instrument, scaleMap).filter((location) => !arpeggioEnabled || selectedDegrees.includes(location.degree)),
     [instrument, scaleMap, arpeggioEnabled, selectedDegrees]
   );
 
+
+  const overlayLocations = overlays.flatMap(overlay => {
+    const notes = getOverlayNotes(
+      overlay,
+      keyNote,
+      scaleModeId,
+      accidentalPreference
+    );
+
+    const noteMap = new Map(
+      notes.map(note => [note.pitchClass, note])
+    );
+
+    return buildMidiMap(instrument, noteMap).map(location => ({
+      ...location,
+      overlayId: overlay.id
+    }));
+  });
   const toggleDegree = (degree) => {
     setSelectedDegrees((current) => {
       if (current.includes(degree)) {
@@ -352,7 +439,7 @@ function SingleGuide({
           <label>
             Key
             <select value={keyNote} onChange={(event) => setKeyNote(event.target.value)}>
-              {NOTES.map((note) => <option key={note} value={note}>{note}</option>)}
+              {NOTES.map((note) => <option key={note} value={note}>{noteName(pc(note), accidentalPreference)}</option>)}
             </select>
           </label>
 
@@ -364,6 +451,19 @@ function SingleGuide({
           </label>
         </div>
 
+        <div className="music-extra-controls">
+          <AccidentalSelector
+            value={accidentalPreference}
+            onChange={setAccidentalPreference}
+          />
+          <OverlayControls
+            root={keyNote}
+            modeId={scaleModeId}
+            preference={accidentalPreference}
+            overlays={overlays}
+            onChange={setOverlays}
+          />
+        </div>
         <div className="mode-row">
           <label className="checkbox-label">
             <input
@@ -379,7 +479,7 @@ function SingleGuide({
         </div>
 
         <div className="degree-picker" aria-label="Scale degree selection">
-          {scale.map((note) => {
+          {displayScale.map((note) => {
             const selected = !arpeggioEnabled || selectedDegrees.includes(note.degree);
             const color = DEGREE_COLORS[(note.degree - 1) % DEGREE_COLORS.length];
             return (
@@ -405,10 +505,10 @@ function SingleGuide({
         <div className="instrument-card-heading">
           <div>
             <h3>{instrument.name} {instrument.fretted ? "Fretboard" : "Fingerboard"}</h3>
-            <p>{keyNote} {scaleMode.name}{arpeggioEnabled ? " arpeggio" : " scale"}</p>
+            <p>{noteName(pc(keyNote), accidentalPreference)} {scaleMode.name}{arpeggioEnabled ? " arpeggio" : " scale"}</p>
           </div>
           <div className="legend">
-            {scale.map((note) => {
+            {displayScale.map((note) => {
               const color = DEGREE_COLORS[(note.degree - 1) % DEGREE_COLORS.length];
               return (
                 <span key={note.degree} className="legend-item">
@@ -419,7 +519,7 @@ function SingleGuide({
             })}
           </div>
         </div>
-        <Fingerboard instrument={instrument} locations={locations} darkMode={darkMode} />
+        <Fingerboard instrument={instrument} locations={locations} overlayLocations={overlayLocations} darkMode={darkMode} />
       </section>
 
       <section className="notation-card">
@@ -523,6 +623,7 @@ export default function InstrumentTrainer(props) {
           </div>
         ))}
       </div>
+      <CircleOfFifths preference="flats" />
     </div>
   );
 }
