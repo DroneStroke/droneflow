@@ -447,3 +447,90 @@
     gap: 8px;
   }
 }
+
+/* Jazz progression presets */
+.jazz-preset-panel {
+  border: 1px solid var(--border, #777);
+  border-radius: 10px;
+  padding: 14px;
+  margin: 16px 0;
+  background: var(--panel, transparent);
+  text-align: left;
+}
+
+.jazz-preset-panel h3 {
+  margin: 0 0 12px;
+  color: var(--text-h, inherit);
+}
+
+.jazz-preset-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.jazz-preset-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.jazz-preset-fields select {
+  width: 100%;
+  min-width: 0;
+}
+
+.jazz-preset-description {
+  font-size: 0.85rem;
+  opacity: 0.8;
+  margin-top: 12px;
+}
+
+.primary-shape-icon {
+  color: #ef4444;
+  font-size: 0.9em;
+}
+
+/* Separated, collapsible overlay controls */
+.overlay-section {
+  border-top: 2px solid var(--border, #777);
+  margin-top: 14px;
+  padding-top: 10px;
+  text-align: left;
+}
+
+.overlay-section-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  padding: 8px 0;
+  list-style-position: inside;
+}
+
+.overlay-shape-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 25px;
+  color: #94a3b8;
+  width: 32px;
+  flex-shrink: 0;
+}
+
+.overlay-summary-note {
+  font-size: 0.8rem;
+  opacity: 0.7;
+  margin-left: auto;
+}
+
+.overlay-editor {
+  padding: 12px 0 8px;
+}
+
+@media (max-width: 540px) {
+  .jazz-preset-fields {
+    grid-template-columns: 1fr;
+  }
+}

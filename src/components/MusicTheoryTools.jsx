@@ -31,6 +31,9 @@ export const MODES = [
 ];
 
 export function pc(note) {
+  if (typeof note === "number") {
+    return ((note % 12) + 12) % 12;
+  }
   const normalized = note.replace("♯","#").replace("♭","b");
   let n = SHARPS.indexOf(normalized);
   if (n < 0) n = FLATS.indexOf(normalized);
@@ -91,19 +94,19 @@ let nextOverlayId = 1;
 export function OverlayControls({
   root, modeId, preference, overlays, onChange
 }) {
-  const add = () => onChange([
+  const add = () => { if (overlays.length >= 2) return; onChange([
     ...overlays,
     {
       id: nextOverlayId++,
       type: "diatonic",
       degree: 2,
-      root: "G",
+      root: 7,
       modeId: "major",
       enabled: true,
       arpeggio: false,
       degrees: [1,3,5]
     }
-  ]);
+  ]); };
 
   const update = (id, changes) => onChange(
     overlays.map(o => o.id === id ? {...o,...changes} : o)
@@ -113,7 +116,7 @@ export function OverlayControls({
     <div className="overlay-controls">
       <div className="overlay-heading">
         <strong>Fingerboard overlays</strong>
-        <button type="button" onClick={add}>+ Add overlay</button>
+        <button type="button" onClick={add} disabled={overlays.length >= 2}>+ Add overlay</button>
       </div>
 
       {overlays.map(o => {
@@ -122,7 +125,25 @@ export function OverlayControls({
           : scaleNotes(o.root,o.modeId,preference);
 
         return (
-          <div className="overlay-editor" key={o.id}>
+          <details className="overlay-section" key={o.id} open>
+            <summary className="overlay-section-title">
+              <span className="overlay-shape-icon">
+                {overlays.findIndex(item => item.id === o.id) === 0
+                  ? "■"
+                  : "▲"}
+              </span>
+              <strong>
+                {overlays.findIndex(item => item.id === o.id) === 0
+                  ? "Secondary overlay"
+                  : "Tertiary overlay"}
+              </strong>
+              <span className="overlay-summary-note">
+                {o.type === "diatonic"
+                  ? `Degree ${o.degree}`
+                  : `${noteName(pc(o.root), preference)} ${MODES.find(m => m[0] === o.modeId)?.[1] ?? o.modeId}`}
+              </span>
+            </summary>
+            <div className="overlay-editor">
             <div className="overlay-heading">
               <label>
                 <input type="checkbox" checked={o.enabled}
@@ -159,10 +180,10 @@ export function OverlayControls({
               <div className="overlay-selectors">
                 <label className="music-tool-field">
                   Root
-                  <select value={o.root}
-                    onChange={e => update(o.id,{root:e.target.value})}>
+                  <select value={pc(o.root)}
+                    onChange={e => update(o.id,{root:Number(e.target.value)})}>
                     {(preference === "sharps" ? SHARPS : FLATS).map(n =>
-                      <option key={n} value={n}>{n}</option>
+                      <option key={n} value={pc(n)}>{noteName(pc(n), preference)}</option>
                     )}
                   </select>
                 </label>
@@ -208,7 +229,8 @@ export function OverlayControls({
                 )}
               </div>
             )}
-          </div>
+            </div>
+          </details>
         );
       })}
     </div>

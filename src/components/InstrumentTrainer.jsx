@@ -296,46 +296,60 @@ function Fingerboard({ instrument, locations, overlayLocations = [], darkMode })
             ? top - 16
             : top - 28 + (location.position - 0.5) * cellHeight;
 
-          const matchingPrimary = locations.some(
-            primary =>
-              primary.stringIndex === location.stringIndex &&
-              primary.position === location.position
-          );
+          const isSecondary = location.overlayIndex === 0;
 
-          const xOffset = location.stringIndex === stringCount - 1 ? -15 : 15;
-          const x = baseX + (matchingPrimary ? xOffset : 0);
-          const y = baseY + (matchingPrimary ? 12 : 0);
+          // Primary remains centered. Secondary goes left,
+          // tertiary goes right, including shared positions.
+          const offset = isSecondary ? -15 : 15;
+          const x = baseX + offset;
+          const y = baseY + 12;
 
           const color = DEGREE_COLORS[
             (location.degree - 1) % DEGREE_COLORS.length
           ];
 
+          const markerSize = 12;
+
           return (
             <g
               key={`overlay-${location.overlayId}-${location.stringIndex}-${location.position}-${index}`}
             >
-              <circle
-                cx={x}
-                cy={y}
-                r={matchingPrimary ? 12 : 14}
-                fill={color}
-                fillOpacity="0.22"
-                stroke={color}
-                strokeWidth="2"
-                strokeOpacity="0.8"
-              />
+              {isSecondary ? (
+                <rect
+                  x={x - markerSize}
+                  y={y - markerSize}
+                  width={markerSize * 2}
+                  height={markerSize * 2}
+                  rx="3"
+                  fill={color}
+                  fillOpacity="0.25"
+                  stroke={color}
+                  strokeWidth="2"
+                />
+              ) : (
+                <polygon
+                  points={`${x},${y - 14} ${x - 14},${y + 12} ${x + 14},${y + 12}`}
+                  fill={color}
+                  fillOpacity="0.25"
+                  stroke={color}
+                  strokeWidth="2"
+                  strokeLinejoin="round"
+                />
+              )}
+
               <text
                 x={x}
-                y={y + 3}
+                y={y + 4}
                 textAnchor="middle"
-                fontSize="9"
+                fontSize="10"
                 fontWeight="700"
                 fill={textColor}
               >
                 {location.degree}
               </text>
+
               <title>
-                {`Overlay: ${location.note}, degree ${location.degree}`}
+                {`${isSecondary ? "Secondary" : "Tertiary"} overlay: ${location.note}, degree ${location.degree}`}
               </title>
             </g>
           );
@@ -362,6 +376,59 @@ function SingleGuide({
   const [accidentalPreference, setAccidentalPreference] = useState("flats");
   const [overlays, setOverlays] = useState([]);
 
+  const [presetTonic, setPresetTonic] = useState(() => pc(keyNote));
+  const [selectedPreset, setSelectedPreset] = useState("");
+  const [modifiedPreset, setModifiedPreset] = useState(false);
+
+  const jazzPresets = {
+    "V-I": ["V", "I"],
+    "I-V": ["I", "V"],
+    "VI-I": ["VI", "I"],
+    "I-VI": ["I", "VI"],
+    "II-V-I": ["II", "V", "I"],
+    "I-IV-V": ["I", "IV", "V"]
+  };
+
+  const chordDefinitions = {
+    I:  { offset: 0, mode: "major" },
+    II: { offset: 2, mode: "dorian" },
+    IV: { offset: 5, mode: "lydian" },
+    V:  { offset: 7, mode: "mixolydian" },
+    VI: { offset: 9, mode: "minor" }
+  };
+
+  const applyJazzPreset = (preset) => {
+    if (!jazzPresets[preset]) return;
+
+    const chords = jazzPresets[preset].map(symbol => {
+      const definition = chordDefinitions[symbol];
+      return {
+        root: NOTES[(pc(presetTonic) + definition.offset) % 12],
+        mode: definition.mode
+      };
+    });
+
+    const primary = chords[0];
+
+    setKeyNote(primary.root);
+    setScaleModeId(primary.mode);
+    setArpeggioEnabled(true);
+    setSelectedDegrees([1, 3, 5, 7]);
+
+    setOverlays(chords.slice(1).map((chord, index) => ({
+      id: `preset-${Date.now()}-${index}`,
+      type: "independent",
+      degree: 1,
+      root: pc(chord.root),
+      modeId: chord.mode,
+      enabled: true,
+      arpeggio: true,
+      degrees: [1, 3, 5, 7]
+    })));
+
+    setSelectedPreset(preset);
+    setModifiedPreset(false);
+  };
   const instrument = INSTRUMENTS[instrumentId];
   const scaleMode = SCALE_MODES.find((mode) => mode.id === scaleModeId) ?? SCALE_MODES[0];
 
@@ -390,7 +457,7 @@ function SingleGuide({
   );
 
 
-  const overlayLocations = overlays.flatMap(overlay => {
+  const overlayLocations = overlays.flatMap((overlay, overlayIndex) => {
     const notes = getOverlayNotes(
       overlay,
       keyNote,
@@ -404,7 +471,7 @@ function SingleGuide({
 
     return buildMidiMap(instrument, noteMap).map(location => ({
       ...location,
-      overlayId: overlay.id
+      overlayId: overlay.id, overlayIndex
     }));
   });
   const toggleDegree = (degree) => {
@@ -422,7 +489,7 @@ function SingleGuide({
       <section className="instrument-controls">
         <div className="section-title-row">
           <div>
-            <h2>{guideTitle}</h2>{onRemove && <button type="button" onClick={onRemove} className="remove-guide">Remove guide</button>}
+            <h2><span className="primary-shape-icon">●</span> {guideTitle}</h2>{onRemove && <button type="button" onClick={onRemove} className="remove-guide">Remove guide</button>}
           </div>
         </div>
 
@@ -437,9 +504,12 @@ function SingleGuide({
           </label>
 
           <label>
-            Key
-            <select value={keyNote} onChange={(event) => setKeyNote(event.target.value)}>
-              {NOTES.map((note) => <option key={note} value={note}>{noteName(pc(note), accidentalPreference)}</option>)}
+            Primary chord root
+            <select value={pc(keyNote)} onChange={(event) => {
+                setKeyNote(NOTES[Number(event.target.value)]);
+                if (selectedPreset) setModifiedPreset(true);
+              }}>
+              {NOTES.map((note) => <option key={note} value={pc(note)}>{noteName(pc(note), accidentalPreference)}</option>)}
             </select>
           </label>
 
@@ -451,6 +521,49 @@ function SingleGuide({
           </label>
         </div>
 
+        <div className="jazz-preset-panel">
+          <h3>Jazz Progression Presets</h3>
+          <div className="jazz-preset-fields">
+            <label>
+              Tonic / key center
+              <select
+                value={presetTonic}
+                onChange={e => setPresetTonic(Number(e.target.value))}
+              >
+                {NOTES.map(note => (
+                  <option key={note} value={pc(note)}>
+                    {noteName(pc(note), accidentalPreference)}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label>
+              Progression
+              <select
+                value={selectedPreset}
+                onChange={e => applyJazzPreset(e.target.value)}
+              >
+                <option value="">Custom / select preset</option>
+                {modifiedPreset && selectedPreset && (
+                  <option value={selectedPreset}>
+                    Custom (modified from {selectedPreset.replaceAll("-", " – ")})
+                  </option>
+                )}
+                {Object.keys(jazzPresets).filter(preset => !modifiedPreset || preset !== selectedPreset).map(preset => (
+                  <option key={preset} value={preset}>
+                    {preset.replaceAll("-", " – ")}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <p className="jazz-preset-description">
+            Presets use seventh-chord arpeggios (1–3–5–7).
+            Dominant chords default to Mixolydian.
+            All chord settings remain editable.
+          </p>
+        </div>
         <div className="music-extra-controls">
           <AccidentalSelector
             value={accidentalPreference}
