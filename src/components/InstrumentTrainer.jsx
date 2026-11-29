@@ -408,14 +408,29 @@ function SingleGuide({
       };
     });
 
-    const primary = chords[0];
+    // Always display the tonic (I) as the primary guide.
+    const tonicChord = {
+      root: NOTES[pc(presetTonic)],
+      mode: "major"
+    };
 
-    setKeyNote(primary.root);
-    setScaleModeId(primary.mode);
+    // Other progression chords become overlays.
+    const overlayChords = jazzPresets[preset]
+      .filter(symbol => symbol !== "I")
+      .map(symbol => {
+        const definition = chordDefinitions[symbol];
+        return {
+          root: NOTES[(pc(presetTonic) + definition.offset) % 12],
+          mode: definition.mode
+        };
+      });
+
+    setKeyNote(tonicChord.root);
+    setScaleModeId(tonicChord.mode);
     setArpeggioEnabled(true);
     setSelectedDegrees([1, 3, 5, 7]);
 
-    setOverlays(chords.slice(1).map((chord, index) => ({
+    setOverlays(overlayChords.map((chord, index) => ({
       id: `preset-${Date.now()}-${index}`,
       type: "independent",
       degree: 1,
